@@ -1,0 +1,43 @@
+name: build-server-only
+
+# 极简版：只编网关本体（agent2api-server，headless，无 Tauri 桌面壳）
+# 插件宿主（script / wasm）都在 server crate 里，所以插件功能完整保留。
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "要构建的 ref，默认 v3.6.1"
+        required: false
+        default: "v3.6.1"
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || 'v3.6.1' }}
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "desktop-tauri/src-tauri -> target"
+
+      - name: 只编 server crate
+        working-directory: desktop-tauri/src-tauri
+        run: cargo build -p agent2api-server --release --locked
+
+      - name: 收集产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-server-only
+          path: |
+            desktop-tauri/src-tauri/target/release/agent2api-server.exe
+            desktop-tauri/src-tauri/target/release/*.dll
+          if-no-files-found: error
