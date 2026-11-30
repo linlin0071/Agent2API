@@ -1,0 +1,53 @@
+name: build-windows
+
+# 云编译 Windows 桌面端（NSIS 安装包）
+# 触发：Actions 页面点 Run workflow，或 gh workflow run build-windows.yml
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "要构建的 ref（tag 或分支），默认 v3.4.2"
+        required: false
+        default: "v3.4.2"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || 'v3.4.2' }}
+          fetch-depth: 0
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 Rust 依赖
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "desktop-tauri/src-tauri -> target"
+
+      - name: 安装前端依赖
+        run: npm --prefix desktop-tauri install --no-audit --no-fund
+
+      - name: 编译桌面端（Tauri → NSIS）
+        run: npm --prefix desktop-tauri run build
+
+      - name: 收集产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent2api-windows
+          path: |
+            desktop-tauri/src-tauri/target/release/bundle/nsis/*.exe
+            desktop-tauri/src-tauri/target/release/*.exe
+          if-no-files-found: warn
